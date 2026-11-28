@@ -66,6 +66,17 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("BehaviorLab", page.text)
 
+        preflight = self.client.options(
+            "/api/health",
+            headers={
+                "Origin": "https://santhoshiodiganti007-spec.github.io",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        self.assertEqual(preflight.status_code, 200)
+        self.assertEqual(preflight.headers.get("access-control-allow-private-network"), "true")
+
     def test_enroll_genuine_login_and_continuous_monitor(self):
         enroll = self.client.post(
             "/api/enroll",

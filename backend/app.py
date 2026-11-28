@@ -50,6 +50,13 @@ def create_app(
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def private_network_access_header(request, call_next):
+        response = await call_next(request)
+        if request.headers.get("access-control-request-private-network") == "true":
+            response.headers["Access-Control-Allow-Private-Network"] = "true"
+        return response
+
     bio = engine or BiometricEngine()
     guard = shutdown or ShutdownController(countdown_seconds=15)
     static_dir = Path(docs_dir or Path(__file__).resolve().parent.parent / "docs")
