@@ -24,11 +24,11 @@ DEFAULT_MOUSE_MEAN = np.array([0.025, 0.0, 0.0, 4.8, 0.0, 0.0, 0.0, 0.05], dtype
 DEFAULT_MOUSE_STD = np.array([0.04, 2.2, 2.2, 2.0, 4.5, 0.7, 0.7, 0.22], dtype=np.float32)
 
 # Indices in signed-log space where magnitude rather than signed direction characterizes user rhythm.
-KEY_TOLERANCE_FLOOR = np.array([0.04, 0.12, 0.12, 0.12], dtype=np.float32)
-MOUSE_TOLERANCE_FLOOR = np.array([0.03, 0.75, 0.75, 1.1, 1.8, 0.45, 0.45, 0.25], dtype=np.float32)
+KEY_TOLERANCE_FLOOR = np.array([0.05, 0.16, 0.16, 0.16], dtype=np.float32)
+MOUSE_TOLERANCE_FLOOR = np.array([0.04, 1.1, 1.1, 1.8, 3.5, 0.6, 0.6, 0.35], dtype=np.float32)
 
-BASELINE_LOGIN_THRESHOLD = 0.62
-BASELINE_MONITOR_THRESHOLD = 0.58
+BASELINE_LOGIN_THRESHOLD = 0.56
+BASELINE_MONITOR_THRESHOLD = 0.52
 
 
 def events_to_dataframe(events: List[Dict[str, Any]]) -> pd.DataFrame:
@@ -130,11 +130,12 @@ class BiometricEngine:
         stats: Dict[str, Any] = {}
         if key_count >= 4:
             kv = k_slog[km]
-            stats["key_mean"] = kv.mean(0).tolist()
+            # Use median for rhythm robustness against occasional thinking pauses.
+            stats["key_mean"] = np.median(kv, axis=0).tolist()
             stats["key_std"] = kv.std(0).tolist()
         if mouse_count >= 4:
             mv = m_mag[mm]
-            stats["mouse_mean"] = mv.mean(0).tolist()
+            stats["mouse_mean"] = np.median(mv, axis=0).tolist()
             stats["mouse_std"] = mv.std(0).tolist()
 
         return {
@@ -246,8 +247,8 @@ class BiometricEngine:
                         feature_contributions[f"{mod}/{name}"] = round(emb_cosine - changed, 4)
             return float(emb_cosine), feature_contributions
 
-        # Baseline mode: blend AuthModel cosine similarity with normalized behavioral rhythm similarity.
-        z_distances: List[float] = []
+        # Baseline mode: prioritize stable keystroke rhythm and robust mouse dynamics over untrained Transformer weights.
+        weighted_scores: List[Tuple[float, float]] = []
         stats = profile.get("stats", {})
         probe_stats = ext["stats"]
 
@@ -255,27 +256,34 @@ class BiometricEngine:
             em = np.asarray(stats["key_mean"], dtype=np.float32)
             es = np.asarray(stats["key_std"], dtype=np.float32)
             pm = np.asarray(probe_stats["key_mean"], dtype=np.float32)
-            tol = np.maximum(es * 1.5, KEY_TOLERANCE_FLOOR)
+            tol = np.maximum(es * 1.8, KEY_TOLERANCE_FLOOR)
             dz = np.abs(pm - em) / tol
-            z_distances.extend(dz.tolist())
+            # Weight keystroke hold/intervals higher (2.0 each) as the primary behavioral anchor.
             for name, d_val in zip(KEY_NAMES, dz):
-                feature_contributions[f"key/{name}"] = round(float(np.exp(-0.35 * d_val)), 4)
+                sim_f = float(np.exp(-0.35 * d_val))
+                feature_contributions[f"key/{name}"] = round(sim_f, 4)
+                weighted_scores.append((sim_f, 2.0))
 
         if "mouse_mean" in stats and "mouse_mean" in probe_stats:
             em = np.asarray(stats["mouse_mean"], dtype=np.float32)
             es = np.asarray(stats["mouse_std"], dtype=np.float32)
             pm = np.asarray(probe_stats["mouse_mean"], dtype=np.float32)
-            tol = np.maximum(es * 1.5, MOUSE_TOLERANCE_FLOOR)
-            # Focus on cadence/speed/accel/button (indices 0,1,2,3,4,7) for orientation invariance.
-            active_idx = [0, 1, 2, 3, 4, 7]
+            tol = np.maximum(es * 2.0, MOUSE_TOLERANCE_FLOOR)
+            # Focus on interval, displacement magnitude, speed, and button indicator (skip noisy 2nd-derivative accel).
+            active_idx = [0, 1, 2, 3, 7]
             dz = np.abs(pm[active_idx] - em[active_idx]) / tol[active_idx]
-            z_distances.extend(dz.tolist())
             for idx, d_val in zip(active_idx, dz):
-                feature_contributions[f"mouse/{MOUSE_NAMES[idx]}"] = round(float(np.exp(-0.35 * d_val)), 4)
+                sim_f = float(np.exp(-0.35 * d_val))
+                feature_contributions[f"mouse/{MOUSE_NAMES[idx]}"] = round(sim_f, 4)
+                weighted_scores.append((sim_f, 1.0))
 
-        stat_sim = float(np.exp(-0.35 * np.mean(z_distances))) if z_distances else 0.0
+        if weighted_scores:
+            total_w = sum(w for _, w in weighted_scores)
+            stat_sim = sum(s * w for s, w in weighted_scores) / total_w
+        else:
+            stat_sim = 0.0
         emb_01 = float(np.clip((emb_cosine + 1.0) / 2.0, 0.0, 1.0))
-        combined = 0.25 * emb_01 + 0.75 * stat_sim
+        combined = 0.10 * emb_01 + 0.90 * stat_sim
         return round(combined, 4), feature_contributions
 
     def verify_login(
