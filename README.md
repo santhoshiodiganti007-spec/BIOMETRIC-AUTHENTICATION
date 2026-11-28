@@ -70,14 +70,19 @@ Existing work already covers multimodal authentication and explainable Transform
 
 ## Demo versus trained model
 
-`docs/index.html` is a browser-local consent-based capture and visualization demo. It stores no data
-on a server, does not capture outside its interaction panel, and does not pretend to run the Python
-model. Export produces anonymized event timings, coordinates and per-session random key IDs, not text.
-No real account access is granted or revoked. `ContinuousPolicy` illustrates a step-up decision;
-its sequential behavior still requires calibration and attack-stream testing.
+`docs/index.html` + `backend/app.py` provide an interactive behavioral biometric enrollment, login verification, and continuous session guard system:
 
-GitHub Pages can host this static demo. It cannot execute PyTorch. A model-serving backend and
-real-world validation are required before deployment as an authentication service.
+- **Local Windows deployment (Full PC Guard):**
+  1. Install dependencies: `pip install -r requirements.txt`
+  2. Run `start_local.bat` (or `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`) and open `http://127.0.0.1:8000`.
+  3. Enroll your username by typing and moving your mouse inside the capture panel, then click **Enroll Profile**.
+  4. On **Login & Verify**, genuine behavior unlocks the session and enables continuous monitoring; suspicious behavior triggers a **15-second system shutdown countdown**.
+  5. **Safe/Test Mode** defaults to ON (simulated countdown). Uncheck **Safe/Test Mode** in the top bar (or set `SAFE_MODE=false`) to arm real Windows `shutdown /s /t 15` (abortable via `shutdown /a` / **Abort Shutdown**).
+  6. If you train a model checkpoint (`runs/gated_42/best.pt`), the backend automatically loads it; otherwise it uses the baseline `AuthModel` + behavioral rhythm verifier.
+
+- **GitHub Pages frontend + Render cloud backend:**
+  - `.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on push to `main`. Point **Backend API** in the page header to `http://127.0.0.1:8000` (for local Windows shutdown guard) or to your Render URL.
+  - `Dockerfile` and `render.yaml` deploy the FastAPI backend to Render (`SAFE_MODE=true`; cloud containers simulate lockdown in the web UI since a remote server cannot power off your local PC).
 
 ## Limitations and accuracy target
 

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: biometric-authentication-api
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: SAFE_MODE
+        value: "true"

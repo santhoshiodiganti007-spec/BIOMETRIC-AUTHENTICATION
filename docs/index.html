@@ -1,16 +1,124 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BehaviorLab · Continuous Authentication</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e7eef9;font:16px/1.6 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:48px 24px}header{display:flex;justify-content:space-between;gap:20px;align-items:center}a{color:#87c9ff}.badge{border:1px solid #526782;border-radius:30px;padding:5px 14px;font-size:14px}h1{font-size:clamp(30px,5vw,54px);line-height:1.15;max-width:850px;margin:38px 0 16px}p{color:#bac8dc}.grid{display:grid;grid-template-columns:2fr 1fr;gap:20px;margin:26px 0}.card{background:#141f32;border:1px solid #2c3d57;border-radius:18px;padding:24px}button{font:inherit;border:0;border-radius:9px;padding:10px 18px;cursor:pointer;background:#8dddc8;color:#082a2c;margin:6px 6px 6px 0}button.secondary{background:#2c3d57;color:white}button:disabled{opacity:.45;cursor:default}textarea{width:100%;min-height:140px;border:1px solid #536784;border-radius:10px;padding:16px;background:#0c1525;color:white;font:inherit;resize:vertical}canvas{width:100%;height:160px;border-radius:10px;background:#0c1525;touch-action:none}label{display:block;margin-bottom:16px}strong.number{font-size:30px;display:block;color:#8dddc8}.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px}h2{font-size:21px}.status{color:#8dddc8}small{font-size:14px;color:#bac8dc}footer{border-top:1px solid #2c3d57;padding-top:20px}#panel:focus-within{outline:2px solid #8dddc8}@media(max-width:720px){.grid{grid-template-columns:1fr}header{align-items:flex-start}main{padding:24px 16px}}</style></head>
-<body><main><header><b>BehaviorLab / Research prototype</b><a href="https://github.com/santhoshiodiganti007-spec/BIOMETRIC-AUTHENTICATION">Source code</a></header>
-<h1>Your interactions.<br>Two streams of behavioral evidence.</h1>
-<p>Explore typing rhythm and mouse movement for explainable continuous authentication.</p>
-<span class="badge">Capture demo · no authentication model running</span>
-<div class="grid"><section class="card"><h2>Start a private session</h2>
-<label><input id="consent" type="checkbox"> I agree to record interaction timing and mouse coordinates inside the panel below.</label>
-<button id="start">Start recording</button><button id="stop" class="secondary" disabled>Stop</button><button id="reset" class="secondary">Clear session</button>
-<p id="status" class="status" role="status">Not recording</p>
-<div id="panel"><label for="typing">Type a practice sentence. Do not enter passwords or personal details.</label><textarea id="typing" placeholder="Practice typing here…" autocomplete="off" spellcheck="false"></textarea>
-<p>Move and click in this area to explore your mouse path.</p><canvas id="path" width="700" height="200" aria-label="Mouse movement drawing area"></canvas></div>
-<button id="export" class="secondary" disabled>Export session JSON</button><small>Nothing is uploaded. Export only if you want to keep your session.</small></section>
-<aside class="card"><h2>Session signals</h2><div class="stats"><div><strong id="keys" class="number">0</strong>Completed keys</div><div><strong id="moves" class="number">0</strong>Mouse moves</div><div><strong id="hold" class="number">—</strong>Mean hold (ms)</div><div><strong id="elapsed" class="number">0</strong>Seconds</div></div><h2>How the research model works</h2><p>Separate Transformers encode typing and mouse sequences. A learned gate combines available evidence. Verification compares that embedding with an enrolled profile.</p><p><b>No accuracy claim.</b> This page measures inputs only. It does not identify you, score your identity, or protect an account.</p><a href="https://colab.research.google.com/github/santhoshiodiganti007-spec/BIOMETRIC-AUTHENTICATION/blob/main/Continuous_Authentication_Colab.ipynb">Open training notebook</a></aside></div>
-<footer><h2>What happens to your data?</h2><p>Events stay in page memory until you clear or close this page. Typed text is not exported. Temporary per-session key IDs let the export pair presses and releases without including the characters. Recording stops when the page loses focus. This demo does not capture other tabs or applications.</p><p>Dataset: <a href="https://data.mendeley.com/datasets/f78jsh6zp9/1">UEBA keyboard and mouse dynamics</a> · Research code includes user-separated evaluation and feature-occlusion explanations.</p></footer></main><script src="app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BehaviorLab · Biometric Login &amp; System Guard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <b>BehaviorLab / Continuous Biometric Guard</b>
+      <div>
+        <a href="https://github.com/santhoshiodiganti007-spec/BIOMETRIC-AUTHENTICATION">GitHub Repo</a>
+      </div>
+    </header>
+
+    <h1>Biometric login.<br>Automatic guard against suspicious users.</h1>
+    <p>Enroll your typing rhythm and mouse behavior, then verify on login. Genuine users continue using their system happily; suspicious activity triggers a 15-second system shutdown countdown.</p>
+
+    <div class="topbar">
+      <label for="apiUrl"><strong>Backend API</strong></label>
+      <input id="apiUrl" type="url" placeholder="http://127.0.0.1:8000" aria-label="Backend API URL">
+      <button id="connectBtn" class="secondary">Connect</button>
+      <span id="connBadge" class="badge">Checking backend…</span>
+      <label class="check" style="margin:0 0 0 auto;">
+        <input id="safeModeToggle" type="checkbox" checked>
+        <span id="safeModeLabel">Safe/Test Mode (Simulated Shutdown)</span>
+      </label>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. Identity &amp; Behavioral Capture</h2>
+
+        <div class="row">
+          <label class="field">
+            <span>Username</span>
+            <input id="username" type="text" placeholder="e.g. santhosh" autocomplete="username">
+          </label>
+          <label class="field">
+            <span>Optional Passphrase</span>
+            <input id="passphrase" type="password" placeholder="Optional extra secret" autocomplete="current-password">
+          </label>
+        </div>
+
+        <div id="enrolledUsersWrap" style="margin-bottom:12px;">
+          <small>Enrolled users (click to fill):</small>
+          <div id="userPills" class="user-pills"></div>
+        </div>
+
+        <label class="check">
+          <input id="consent" type="checkbox" checked>
+          <span>I consent to capture typing timings and mouse dynamics inside this panel for biometric verification.</span>
+        </label>
+
+        <div>
+          <button id="start">Start recording</button>
+          <button id="stop" class="secondary" disabled>Stop</button>
+          <button id="reset" class="secondary">Clear session</button>
+        </div>
+
+        <p id="status" class="status" role="status">Click "Start recording", type naturally, and move your mouse below.</p>
+
+        <div id="panel">
+          <label for="typing" style="display:block;margin-bottom:6px;">
+            Type a natural phrase (e.g. <em>"security starts with continuous behavioral verification"</em>):
+          </label>
+          <textarea id="typing" placeholder="Click Start recording and type here…" autocomplete="off" spellcheck="false"></textarea>
+          <small style="display:block;margin-bottom:6px;">Move and click inside this canvas to capture mouse dynamics:</small>
+          <canvas id="path" width="700" height="180" aria-label="Mouse movement drawing area"></canvas>
+        </div>
+
+        <div>
+          <button id="enrollBtn">Enroll Profile</button>
+          <button id="loginBtn">Login &amp; Verify</button>
+          <button id="simSuspiciousBtn" class="warning">Test Suspicious Login</button>
+          <button id="export" class="secondary" disabled>Export JSON</button>
+        </div>
+      </section>
+
+      <aside class="card">
+        <h2>2. Verification &amp; System Guard</h2>
+
+        <div id="verdictBox" class="verdict">
+          <strong id="verdictTitle">Awaiting login check</strong>
+          <p id="verdictDesc" style="margin:6px 0 0;">Enroll a profile first, then capture typing &amp; mouse input and click <b>Login &amp; Verify</b>.</p>
+          <div id="countdownArea" style="display:none;margin-top:10px;">
+            <div class="countdown-box" id="countdownText">Shutdown in 15s</div>
+            <button id="abortShutdownBtn" class="danger">Abort Shutdown</button>
+          </div>
+        </div>
+
+        <div id="continuousBar" style="display:none;margin-bottom:16px;">
+          <span id="continuousBadge" class="badge ok">Continuous Guard Active</span>
+          <small id="continuousStatus" style="display:block;margin-top:6px;">Monitoring rolling behavioral windows every 12 seconds…</small>
+        </div>
+
+        <div class="stats">
+          <div><strong id="keys" class="number">0</strong>Completed keys</div>
+          <div><strong id="moves" class="number">0</strong>Mouse moves</div>
+          <div><strong id="hold" class="number">—</strong>Mean hold (ms)</div>
+          <div><strong id="elapsed" class="number">0</strong>Seconds</div>
+        </div>
+
+        <h2>Feature Contributions</h2>
+        <div id="featureScores" class="feature-list">
+          <span>No verification run yet</span><span>—</span>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      <h2>How Deployment &amp; Shutdown Guard Work</h2>
+      <p>
+        <strong>Local Windows Backend:</strong> Run <code>uvicorn backend.app:app --host 127.0.0.1 --port 8000</code> (or <code>start_local.bat</code>) on your Windows PC.
+        When <em>Safe/Test Mode</em> is unchecked, a suspicious login executes <code>shutdown /s /t 15</code> with a 15-second countdown (and <code>shutdown /a</code> if aborted).
+        When hosted on GitHub Pages, point <strong>Backend API</strong> above to <code>http://127.0.0.1:8000</code> for local PC protection or your Render cloud URL for web-only lockdown.
+      </p>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
